@@ -1,0 +1,5 @@
+<Bindings>
+    <Binding name="CLICK OpenXPItemButton:LeftButton" header="XPBRASIL"/>
+    <Binding name="CLICK OpenXPTargetButton:LeftButton"/>
+    <Binding name="CLICK OpenXPDeleteJunkButton:LeftButton"/>
+</Bindings>

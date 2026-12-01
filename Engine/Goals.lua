@@ -1,0 +1,452 @@
+-- Goal kinds: what each line of a guide step means and when it is done.
+--
+-- A goal is { kind, field = value, ... } (see tools/convert_guides.py).
+-- Goals.State(goal, marks) returns one of
+--   "done"     finished
+--   "todo"     still to do; the step waits for it
+--   "skip"     doesn't apply to this player right now (an optional quest
+--              they don't have); the step doesn't wait for it
+--   "info"     a hint (text, waypoint, mob, target); never blocks a step
+-- `marks` is the step's memory of one-off events (a flight path learned or
+-- the hearthstone set while the step was shown), keyed by the goal table.
+local _, OXP = ...
+
+local Goals = {}
+OXP.Goals = Goals
+
+local Quests, World = OXP.Quests, OXP.World
+
+local kinds = {}
+
+--- Add or replace a goal kind. def.state(goal, marks) -> state;
+--- def.fields lists the fields a goal of this kind must have.
+function Goals.Define(kind, def)
+    kinds[kind] = def
+end
+
+function Goals.IsKnown(kind)
+    return kinds[kind] ~= nil
+end
+
+function Goals.Kind(goal)
+    return goal[1]
+end
+
+function Goals.Fields(kind)
+    return kinds[kind] and kinds[kind].fields or {}
+end
+
+function Goals.State(goal, marks)
+    local def = kinds[goal[1]]
+    if not def or not def.state then return "info" end
+    return def.state(goal, marks or {})
+end
+
+--- Does this goal kind ever block a step?
+function Goals.Blocks(kind)
+    return kinds[kind] ~= nil and kinds[kind].state ~= nil
+end
+
+local function done(b) return b and "done" or "todo" end
+
+function Goals.IsOptional(goal)
+    return goal.optional == true or (goal.optionalOnly and OXP.Filters.Matches(goal.optionalOnly))
+end
+
+-- A quest the guide marks optional ("-" in 1.x) only counts while the player
+-- has it (or has turned it in).
+local function haveQuest(q)
+    return Quests.IsOnQuest(q) or Quests.IsTurnedIn(q)
+end
+
+-- A quest its giver didn't offer you, while our data says an earlier quest
+-- you haven't done is missing (UI/Automation.lua notes it when you talk to
+-- the giver): its lines don't hold the guide up. Only what the game shows
+-- counts, never our data alone: the data is wrong for some quests (it has
+-- Durotar's Cutting Teeth needing The New Horde).
+-- A breadcrumb is gone too once you have (or have done) the quest it leads
+-- to: Eagan Peltskinner after taking Wolves Across the Border straight from
+-- Eagan (GitHub #165), Trollbane once Hints of a New Plague? is done (#167).
+local function breadcrumbGone(q)
+    local DB = OXP.QuestDB
+    local to = DB and DB.BreadcrumbFor and DB.BreadcrumbFor(q)
+    if not to or to == q then return false end
+    if Quests.IsOnQuest(q) or Quests.IsTurnedIn(q) then return false end
+    return Quests.IsOnQuest(to) or Quests.IsTurnedIn(to)
+end
+
+local function outOfReach(q)
+    local list = OXP.char and OXP.char.notOffered
+    if list ~= nil and list[q] == true then return true end
+    return breadcrumbGone(q)
+end
+Goals.OutOfReach = outOfReach
+
+Goals.Define("accept", {
+    fields = { "quest" },
+    state = function(g)
+        if haveQuest(g.quest) then return "done" end
+        return outOfReach(g.quest) and "skip" or "todo"
+    end,
+})
+
+Goals.Define("complete", {
+    fields = { "quest", "obj" },
+    state = function(g)
+        if Quests.IsTurnedIn(g.quest) then return "done" end
+        if not Quests.IsOnQuest(g.quest) then
+            return (Goals.IsOptional(g) or outOfReach(g.quest)) and "skip" or "todo"
+        end
+        return done(Quests.IsObjectiveDone(g.quest, g.obj))
+    end,
+})
+
+Goals.Define("turnin", {
+    fields = { "quest" },
+    state = function(g)
+        if Quests.IsTurnedIn(g.quest) then return "done" end
+        if not Quests.IsOnQuest(g.quest) and (Goals.IsOptional(g) or outOfReach(g.quest)) then return "skip" end
+        return "todo"
+    end,
+})
+
+Goals.Define("collect", {
+    fields = { "item", "count" },
+    state = function(g)
+        local q = g.untilQuest
+        return done(World.ItemCount(g.item) >= (g.count or 1) or (q and
+            (Quests.IsTurnedIn(q) or Quests.IsComplete(q) or (g.onQuest and Quests.IsOnQuest(q)))))
+    end,
+})
+
+Goals.Define("xp", {
+    fields = { "level" },
+    state = function(g)
+        return done((OXP.Player.level or 1) >= g.level)
+    end,
+})
+
+Goals.Define("zone", {
+    fields = { "name" },
+    state = function(g)
+        return done(World.InZone(g.name))
+    end,
+})
+
+Goals.Define("fp", {
+    fields = { "name" },
+    state = function(g, marks)
+        return done(marks[g] or World.KnowsFlightPath(g.name))
+    end,
+})
+
+--- The town a "home" goal sets the hearthstone to: its name, or the end of
+--- "Set your Hearthstone to Astranaar".
+function Goals.HearthTarget(g)
+    return g.name or ((g.textEn or g.text) and (g.textEn or g.text):match("[Hh]earthstone to (.-)%.?$"))
+end
+
+Goals.Define("home", {
+    fields = {},
+    state = function(g, marks)
+        return done(marks[g] or World.IsHearthAt(Goals.HearthTarget(g)))
+    end,
+})
+
+-- The whole quest ready to turn in (all objectives).
+Goals.Define("finish", {
+    fields = { "quest" },
+    state = function(g)
+        if Quests.IsTurnedIn(g.quest) then return "done" end
+        if not Quests.IsOnQuest(g.quest) then return (Goals.IsOptional(g) or outOfReach(g.quest)) and "skip" or "todo" end
+        return done(Quests.IsComplete(g.quest))
+    end,
+})
+
+-- Being at a spot (within `radius` yards, default 15). Once reached, it
+-- stays done for the step.
+local function near(g, yards)
+    local s = OXP.Places.Spot(g)
+    if not s then return false end
+    local px, py, inst = OXP.Places.Player()
+    return px ~= nil and inst == s.instance and OXP.Places.Distance(px, py, s.wx, s.wy) <= yards
+end
+
+-- A "reach" is a checkpoint on the way. Besides standing within `radius`
+-- yards of it (default 25), it counts as passed when you're in the sub-zone
+-- it's named after ("Windshear Crag"), or, for one that leads into another
+-- zone (the step before is in a different zone: `entry`, set when the guide
+-- is loaded, Engine/Runner.lua), once you're out in that zone. Coming out of
+-- a tunnel a few dozen yards from the spot no longer leaves the guide
+-- waiting at the tunnel.
+local function InSubZoneNamed(name)
+    if not name or name == "" or not GetSubZoneText then return false end
+    local key = OXP.Util.PlaceKey(name)
+    if not key or key == "" then return false end
+    local here = OXP.Util.PlaceKey(GetSubZoneText() or "")
+    if here == "" then return false end
+    -- "At Sen'jin Village", "Crossroads flight master": the place is in the name
+    return here == key or here == key:gsub("^at ", "") or key:find("^" .. here:gsub("%p", "%%%0") .. " ") ~= nil
+end
+
+-- the text in your language first (the game names the subzone in it), then the English
+local function InSubZone(g)
+    return InSubZoneNamed(g.text and OXP.Text.Strip(g.text))
+        or (g.textEn ~= nil and InSubZoneNamed(OXP.Text.Strip(g.textEn)))
+end
+
+local function OutInZone(g)
+    if not (g.entry or g.past) then return false end
+    local _, _, map = OXP.Places.PlayerZone()
+    if map == nil then return false end
+    if g.past and map == g.past then return true end -- already where it leads
+    if IsIndoors and IsIndoors() then return false end -- still in the tunnel
+    return g.entry and map == OXP.Places.MapID(g.zone) or false
+end
+
+--- A "fly to" goal whose flight path you don't have (once OpenXP knows
+--- your flight paths: any flight master's map opened), not taken yet.
+function Goals.FlightUnknown(g, marks)
+    if not (g and g[1] == "fly" and g.name) or (marks and marks[g]) then return false end
+    local known = OXP.char and OXP.char.flightPaths
+    if not (known and next(known)) then return false end
+    return not World.KnowsFlightPath(g.name)
+end
+
+Goals.Define("reach", {
+    fields = { "zone", "x", "y" },
+    position = true,
+    state = function(g, marks)
+        if marks[g] then return "done" end
+        -- the way to a flight master for a flight you can't take yet: the
+        -- arrow goes to where the flight lands instead (GitHub #171)
+        if g.toFly and Goals.FlightUnknown(g.toFly, marks) then return "skip" end
+        if near(g, g.radius or 25) or InSubZone(g) or OutInZone(g) then
+            marks[g] = true
+            return "done"
+        end
+        return "todo"
+    end,
+})
+
+-- Training at your class trainer: done once you open a trainer's window at
+-- your current level (while the step is shown, or before it at this level).
+Goals.Define("train", {
+    fields = {},
+    state = function(g, marks)
+        local at = OXP.char and OXP.char.trainedAt
+        return done(marks[g] or (at ~= nil and at >= (OXP.Player.level or 1)))
+    end,
+})
+
+-- A flight to a flight master: done as soon as you take off towards it
+-- (or once you're near it: you got there another way). wx, wy, inst are
+-- its world spot.
+Goals.Define("fly", {
+    fields = { "name" },
+    position = true,
+    state = function(g, marks)
+        if marks[g] then return "done" end
+        if g.name and World.FlyingTo(g.name) then
+            marks[g] = true
+            return "done"
+        end
+        if not g.wx then return "todo" end
+        local px, py, inst = OXP.Places.Player()
+        if px and inst == g.inst and OXP.Places.Distance(px, py, g.wx, g.wy) <= 250 then
+            marks[g] = true
+            return "done"
+        end
+        return "todo"
+    end,
+})
+
+--- The mobs of a step you still need: { { name = n, goal = g }, ... } in
+--- the guide's order. A "mob" line belongs to the objective line just
+--- before it ("Kill Venture Co. Logger: 10" then "mob Venture Co. Logger"):
+--- once that objective is done its mobs are dropped. A mob line with no
+--- objective before it counts while any objective of the step is open.
+function Goals.NeededMobs(step)
+    local out, seen = {}, {}
+    if not step then return out end
+    local owner, anyOpen, spot, spotOf = nil, false, nil, {}
+    for _, g in ipairs(step.goals or {}) do
+        local k = g[1]
+        if k == "complete" or k == "collect" or k == "finish" then
+            if Goals.State(g, step.marks) == "todo" then anyOpen = true end
+        end
+    end
+    for _, g in ipairs(step.goals or {}) do
+        local k = g[1]
+        if k == "goto" or k == "reach" then
+            spot = g
+        elseif k == "complete" or k == "collect" or k == "finish" then
+            owner = g
+            spotOf[g] = spot
+        elseif k == "mob" and g.name and not seen[g.name] then
+            local open
+            if owner then
+                -- only for a quest you have: killing for one you haven't
+                -- picked up yet counts for nothing
+                open = Goals.State(owner, step.marks) == "todo"
+                    and (not owner.quest or Quests.IsOnQuest(owner.quest))
+            else
+                open = anyOpen
+            end
+            if open then
+                seen[g.name] = true
+                out[#out + 1] = { name = g.name, goal = owner, spot = owner and spotOf[owner] or spot }
+            end
+        end
+    end
+    return out
+end
+
+--- The people a step still needs you to talk to: { { name = n, goal = g,
+--- spot = goto goal }, ... }. A "target" line belongs to the goal line
+--- just before it ("Accept A Threat Within" then "target Deputy Willem"):
+--- only while that goal is still to do. One before any goal counts while
+--- the step has anything left to do.
+function Goals.TalkTargets(step)
+    local out, seen = {}, {}
+    if not step then return out end
+    local anyOpen = false
+    for _, g in ipairs(step.goals or {}) do
+        if Goals.Blocks(g[1]) and Goals.State(g, step.marks) == "todo" then anyOpen = true end
+    end
+    local owner, spot
+    for _, g in ipairs(step.goals or {}) do
+        local k = g[1]
+        if k == "goto" or k == "reach" then
+            spot = g
+        elseif k == "target" then
+            if g.name and not seen[g.name] then
+                local open
+                if owner then open = Goals.State(owner, step.marks) == "todo" else open = anyOpen end
+                if open then
+                    seen[g.name] = true
+                    out[#out + 1] = { name = g.name, goal = owner, spot = spot }
+                end
+            end
+        elseif Goals.Blocks(k) then
+            owner = g
+        end
+    end
+    return out
+end
+
+--- Does any goal of these kinds depend on where you stand (so the engine
+--- has to look again as you move)?
+function Goals.IsPositional(kind)
+    return kinds[kind] ~= nil and kinds[kind].position == true
+end
+
+------------------------------------------------------------------------
+-- Step conditions ("when"): a step whose conditions don't hold is passed
+-- over. Each condition is { kind, field = value, neg = true to invert }.
+------------------------------------------------------------------------
+
+local function HasSkill(name)
+    if not (GetNumSkillLines and GetSkillLineInfo) then return false end
+    for i = 1, GetNumSkillLines() do
+        local skill = GetSkillLineInfo(i)
+        if skill == name then return true end
+    end
+    return false
+end
+
+-- Group (elite) quests: the quests of every "group" condition in the loaded
+-- guides, worked out once. With Settings > Guides > "Group quests" off
+-- (GitHub #101) they're never shown, not even once you have one.
+local groupQuests
+function Goals.IsGroupQuest(id)
+    if not groupQuests then
+        groupQuests = {}
+        for _, g in ipairs(OXP.Registry and OXP.Registry.All() or {}) do
+            for _, step in ipairs(g.steps or {}) do
+                for _, c in ipairs(step.when or {}) do
+                    if c[1] == "group" and c.quest then groupQuests[c.quest] = true end
+                end
+            end
+        end
+    end
+    return groupQuests[id] == true
+end
+function Goals.ResetGroupQuests() groupQuests = nil end
+
+local function GroupOff() return OXP.settings and OXP.settings.groupQuests == false end
+
+local CONDITIONS = {
+    turnedin = function(c) return Quests.IsTurnedIn(c.quest) end,
+    onquest = function(c)
+        for _, q in ipairs(c.quests or { c.quest }) do
+            if Quests.IsOnQuest(q) then return true end
+        end
+        return false
+    end,
+    complete = function(c) return Quests.IsComplete(c.quest) or Quests.IsTurnedIn(c.quest) end,
+    money = function(c) return (GetMoney and GetMoney() or 0) >= (c.n or 0) end,
+    skill = function(c) return HasSkill(c.name) end,
+    zone = function(c) return World.InZone(c.name) end,
+    -- a group (elite) quest: only when you're in a group, or already on it
+    group = function(c)
+        if GroupOff() then return false end
+        return (IsInGroup and IsInGroup()) or Quests.IsOnQuest(c.quest) or Quests.IsTurnedIn(c.quest)
+    end,
+    level = function(c) return (OXP.Player.level or 1) >= (c.n or 0) end,
+    has = function(c) return World.ItemCount(c.item) >= (c.n or 1) end,
+    -- a spell the character has learned (IsPlayerSpell too: weapon skills)
+    knows = function(c)
+        return (IsSpellKnown and IsSpellKnown(c.spell)) or (IsPlayerSpell and IsPlayerSpell(c.spell)) or false
+    end,
+    -- the Hearthstone is set to this inn
+    bound = function(c) return (GetBindLocation and GetBindLocation()) == c.name end,
+    -- a flight path OpenXP has seen you learn (taxi map or "New flight path")
+    flightpath = function(c) return World.KnowsFlightPath(c.name) end,
+    -- a quest the character can take now: not taken or done, level reached,
+    -- and none of the quests that close it (closedBy) taken or done
+    available = function(c)
+        if Quests.IsOnQuest(c.quest) or Quests.IsTurnedIn(c.quest) then return false end
+        if c.n and (OXP.Player.level or 1) < c.n then return false end
+        for _, q in ipairs(c.closedBy or {}) do
+            if Quests.IsOnQuest(q) or Quests.IsTurnedIn(q) then return false end
+        end
+        return true
+    end,
+}
+Goals.CONDITIONS = CONDITIONS
+
+--- True when every condition of a step's `when` list holds (or it has none).
+function Goals.WhenHolds(when)
+    if not when then return true end
+    for _, c in ipairs(when) do
+        if not c.only or OXP.Filters.Matches(c.only) then
+            -- Group quests off: skip steps that require an active group quest.
+            if c[1] == "onquest" and not c.neg and GroupOff() then
+                local all = true
+                for _, q in ipairs(c.quests or { c.quest }) do
+                    if not Goals.IsGroupQuest(q) then all = false break end
+                end
+                if all then return false end
+            end
+            local test = CONDITIONS[c[1]]
+            local ok = test and test(c) or false
+            if c.neg then ok = not ok end
+            if not ok then return false end
+        end
+    end
+    return true
+end
+
+-- Hints: shown, never block (no state function).
+Goals.Define("text", { fields = { "text" } })
+Goals.Define("goto", { fields = { "zone", "x", "y" } })
+Goals.Define("area", { fields = { "zone", "points" } })
+Goals.Define("target", { fields = { "name" } })
+Goals.Define("mob", { fields = { "name" } })
+Goals.Define("item", { fields = { "item" } }) -- an item to use or keep (shown with its name)
+
+OXP.On("TRAINER_SHOW", function()
+    if OXP.char then OXP.char.trainedAt = OXP.Player.level or 1 end
+    OXP.Send("TRAINED")
+end)

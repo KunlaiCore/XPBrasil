@@ -1,0 +1,55 @@
+-- /xpbrasil. Modules add their own words with OXP.AddCommand.
+local _, OXP = ...
+local L = OXP.L
+
+local commands, order = {}, {}
+
+--- Add "/xpbrasil <word> ..."; fn(rest) gets the text after the word.
+function OXP.AddCommand(word, help, fn)
+    if not commands[word] then order[#order + 1] = word end
+    commands[word] = { help = help, fn = fn }
+end
+
+function OXP.RemoveCommand(word)
+    if not commands[word] then return end
+    commands[word] = nil
+    for i = #order, 1, -1 do if order[i] == word then table.remove(order, i) end end
+end
+
+function OXP.RunCommand(msg)
+    msg = OXP.Util.Trim(msg or "")
+    local word, rest = msg:match("^(%S*)%s*(.-)$")
+    word = (word or ""):lower()
+    local c = commands[word]
+    if c then return c.fn(rest or "") end
+    if word ~= "" and word ~= "help" then
+        OXP.Print(L("Unknown command '%s'."), word)
+    end
+    OXP.Print(L("Commands:"))
+    for _, w in ipairs(order) do
+        if commands[w].help then print(("  /xpbrasil %s - %s"):format(w, L(commands[w].help))) end
+    end
+end
+
+SLASH_XPBRASIL1 = "/xpbrasil"
+-- Only add a field: assigning the SlashCmdList global itself (even to the
+-- same table) taints it, and every slash command typed after that runs
+-- tainted, so protected ones like /ginvite get blocked (GitHub #99, #100).
+SlashCmdList.XPBRASIL = function(msg) OXP.RunCommand(msg) end
+
+OXP.AddCommand("perf", "time each part of XPBrasil (/xpbrasil perf, then /xpbrasil perf again to see it)", function(rest)
+    OXP.Perf.Command(rest:lower())
+end)
+OXP.AddCommand("mem", "show how much memory XPBrasil and its maps use", function()
+    if not (UpdateAddOnMemoryUsage and GetAddOnMemoryUsage) then return end
+    UpdateAddOnMemoryUsage()
+    local kb = GetAddOnMemoryUsage("XPBrasil") or 0
+    OXP.Print(L("Total: %.1f MB (the game frees unused memory on its own over time)."), kb / 1024)
+end)
+OXP.AddCommand("debug", "turn debug messages on or off", function()
+    OXP.settings.debug = not OXP.settings.debug
+    OXP.Print(L("Debug messages %s."), OXP.settings.debug and L("on") or L("off"))
+end)
+OXP.AddCommand("version", "show the XPBrasil version", function()
+    OXP.Print(L("Version %s."), OXP.version)
+end)

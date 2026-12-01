@@ -1,0 +1,21 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+  <Script file="Leveling\Horde\ForeverRoute.lua"/>
+  <Script file="Leveling\Horde\Forever-01-06-Durotar.lua"/>
+  <Script file="Leveling\Horde\Forever-06-10-Durotar.lua"/>
+  <Script file="Leveling\Horde\Forever-10-12-Durotar.lua"/>
+  <Script file="Leveling\Horde\Forever-10-12-Tirisfal-Orc-Troll.lua"/>
+  <Script file="Leveling\Horde\Forever-01-06-Tirisfal-Glades.lua"/>
+  <Script file="Leveling\Horde\Forever-06-12-Tirisfal-Glades.lua"/>
+  <Script file="Leveling\Horde\Forever-12-14-Silverpine-Forest.lua"/>
+  <Script file="Leveling\Horde\Forever-01-06-Mulgore.lua"/>
+  <Script file="Leveling\Horde\Forever-06-12-Mulgore.lua"/>
+  <Script file="Leveling\Horde\Forever-12-17-The-Barrens.lua"/>
+  <Script file="Leveling\Horde\Forever-17-22-Stonetalon-Barrens-Ashenvale.lua"/>
+  <Script file="Leveling\Horde\Forever-12-17-The-Barrens-AoE.lua"/>
+  <Script file="Leveling\Horde\Forever-17-21-Stonetalon-Barrens-AoE.lua"/>
+  <Script file="Leveling\Skyborne\Forever-01-09-Zephras-Isle-V2.lua"/>
+  <Script file="Leveling\Skyborne\Forever-09-13-Zephras-Isle-V2.lua"/>
+  <Script file="Leveling\Skyborne\Forever-01-09-Zephras-Isle.lua"/>
+  <Script file="Leveling\Skyborne\Forever-09-13-Zephras-Isle.lua"/>
+  <Script file="Leveling\Horde\Forever-22-24-Hillsbrad.lua"/>
+</Ui>

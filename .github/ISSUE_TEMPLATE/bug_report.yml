@@ -1,0 +1,47 @@
+name: Relatar um bug
+description: Informe um erro no XPBrasil ou em uma etapa do guia.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Se você abriu este formulário pelo menu **Feedback e bugs** do XPBrasil, os dados do addon e da etapa já vêm preenchidos. Confira os dados antes de publicar.
+  - type: textarea
+    id: problem
+    attributes:
+      label: O que aconteceu?
+      description: Descreva o problema e o resultado que você esperava. Se for um erro no guia, cite a missão, o NPC ou o item envolvido.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Como reproduzir o problema?
+      description: Liste o que você fez antes do erro, se souber.
+  - type: input
+    id: version
+    attributes:
+      label: Versão do XPBrasil
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: guide
+    attributes:
+      label: Guia
+      placeholder: "Evolução — 1-6 Durotar"
+  - type: input
+    id: step
+    attributes:
+      label: Etapa
+      placeholder: "25 de 56"
+  - type: input
+    id: character
+    attributes:
+      label: Raça, classe, nível e zona
+      placeholder: "Troll MAGE, nível 3 em Durotar"
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Captura de tela ou diagnóstico
+      description: Se ajudar, anexe uma imagem, cole o erro Lua ou inclua a saída de `/xpbrasil step` no jogo.

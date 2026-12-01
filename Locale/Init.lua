@@ -1,0 +1,3 @@
+-- Dados em português do Brasil carregados com o XPBrasil.
+local _, OXP = ...
+OXP.Translation = { names = {}, texts = {}, ui = {} }
