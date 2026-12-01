@@ -18,4 +18,19 @@
   <Script file="Leveling\Skyborne\Forever-01-09-Zephras-Isle.lua"/>
   <Script file="Leveling\Skyborne\Forever-09-13-Zephras-Isle.lua"/>
   <Script file="Leveling\Horde\Forever-22-24-Hillsbrad.lua"/>
+  <Script file="Leveling\Horde\Forever-24-26-Southern-Barrens-Stonetalon.lua"/>
+  <Script file="Leveling\Horde\Forever-26-28-Ashenvale.lua"/>
+  <Script file="Leveling\Horde\Forever-28-30-Thousand-Needles.lua"/>
+  <Script file="Leveling\Horde\Forever-30-33-Hillsbrad-Arathi.lua"/>
+  <Script file="Leveling\Horde\Forever-33-34-Shimmering-Flats.lua"/>
+  <Script file="Leveling\Horde\Forever-34-35-Desolace.lua"/>
+  <Script file="Leveling\Horde\Forever-35-37-Northern-Stranglethorn.lua"/>
+  <Script file="Leveling\Horde\Forever-37-38-Dustwallow-Marsh.lua"/>
+  <Script file="Leveling\Horde\Forever-38-39-Alterac-Arathi.lua"/>
+  <Script file="Leveling\Horde\Forever-39-40-Badlands.lua"/>
+  <Script file="Leveling\Horde\Forever-40-41-Stranglethorn-Vale.lua"/>
+  <Script file="Leveling\Horde\Forever-41-41-Swamp-of-Sorrows.lua"/>
+  <Script file="Leveling\Horde\Forever-41-41-Desolace-II.lua"/>
+  <Script file="Leveling\Horde\Forever-41-43-Tanaris-Dustwallow.lua"/>
+  <Script file="Leveling\Horde\Forever-43-44-Feralas.lua"/>
 </Ui>

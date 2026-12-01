@@ -8,6 +8,7 @@ XP.AddGuides({
   faction = "Horde",
   {
     name = "22-24 Hillsbrad",
+    next = "24-26 Southern Barrens/Stonetalon",
     group = "OpenXP Leveling (Horde)",
     subgroup = "OpenXP 22-30",
     only = "Horde",

@@ -30,6 +30,11 @@ Locale\Init.lua
 Locale\Names.lua
 Locale\Texts.lua
 Locale\Forever.lua
+Locale\Forever-24-30.lua
+Locale\Forever-30-35.lua
+Locale\Forever-35-39.lua
+Locale\Forever-39-41.lua
+Locale\Forever-41-44.lua
 Locale\UI.lua
 Core\Locale.lua
 Core\Player.lua

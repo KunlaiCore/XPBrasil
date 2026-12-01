@@ -195,6 +195,31 @@ Goals.Define("routexp", {
     fields = { "level", "text" },
     state = function(g) return result(xpReached(g)) end,
 })
+Goals.Define("routerep", {
+    fields = { "factionID", "standing", "text" },
+    state = function(goal)
+        local standing
+        if C_Reputation and C_Reputation.GetFactionDataByID then
+            local faction = C_Reputation.GetFactionDataByID(goal.factionID)
+            standing = faction and faction.reaction
+        end
+        if not standing and GetFactionInfoByID then
+            local _, _, legacyStanding = GetFactionInfoByID(goal.factionID)
+            standing = legacyStanding
+        end
+        return result(standing and standing >= goal.standing)
+    end,
+})
+
+conditions.route_group = function()
+    return IsInGroup and IsInGroup() or false
+end
+conditions.route_any_available = function(condition)
+    for _, quest in ipairs(condition.quests) do
+        if conditions.available({ quest = quest }) then return true end
+    end
+    return false
+end
 Goals.Define("routeskill", {
     fields = { "skill", "n", "text" },
     state = function(g) return result(skillLevel(g.skill) >= g.n) end,
@@ -225,6 +250,12 @@ end
 conditions.route_era = function() return false end
 
 conditions.route_questcomplete = function(c) return Quests.IsOnQuest(c.quest) and Quests.IsComplete(c.quest) end
+conditions.route_any_complete = function(condition)
+    for _, quest in ipairs(condition.quests) do
+        if conditions.route_questcomplete({ quest = quest }) then return true end
+    end
+    return false
+end
 conditions.route_itemcount = function(c)
     local getCount = C_Item and C_Item.GetItemCount or GetItemCount
     local count = 0
@@ -237,3 +268,6 @@ end
 conditions.forever_aura = function(c)
     return currentAura(c.spell, c.duration)
 end
+
+
+
