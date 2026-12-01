@@ -607,19 +607,24 @@ local function MarkPeople() return OXP.settings.raidMarkersPeople ~= false end
 local function MarkLine(enemy, n)
     if not enemy and not MarkPeople() then return nil end
     local m = Buttons.MarkerFor(enemy, n)
-    return "/tm [nodead] " .. (enemy and "!" or "") .. m
+    return "/tm [exists,nodead] " .. (enemy and "!" or "") .. m
 end
 
--- the first row's macro tries every name, the most wanted last (the last
--- /targetexact that finds someone wins)
+local PING_TARGET = "/ping [@target,exists,nodead]"
+
+-- The first row tries names in priority order and keeps the first live target.
 local function AllMacro(list, mark)
     local lines = { "/cleartarget" }
-    for i = #list, 1, -1 do lines[#lines + 1] = "/targetexact " .. list[i].name end
+    for _, target in ipairs(list) do
+        lines[#lines + 1] = "/targetexact [noexists] " .. target.name
+        lines[#lines + 1] = "/cleartarget [dead]"
+    end
     if mark then
         -- whoever it found: a mob's mark or a person's
         local e, f = Buttons.MarkerFor(true, 1), Buttons.MarkerFor(false, 1)
         lines[#lines + 1] = "/tm [harm,nodead] !" .. e .. (MarkPeople() and ("; [help,nodead] " .. f) or "")
     end
+    lines[#lines + 1] = PING_TARGET
     return table.concat(lines, "\n")
 end
 
@@ -712,9 +717,10 @@ function Buttons.Refresh()
                 if i == 1 then
                     macro = AllMacro(list, mark)
                 else
-                    macro = "/cleartarget\n/targetexact " .. name
+                    macro = "/cleartarget\n/targetexact " .. name .. "\n/cleartarget [dead]"
                     local line = mark and MarkLine(enemy, nth[enemy])
                     if line then macro = macro .. "\n" .. line end
+                    macro = macro .. "\n" .. PING_TARGET
                 end
             end
             if macro ~= r.macro then
