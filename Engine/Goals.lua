@@ -110,11 +110,20 @@ Goals.Define("turnin", {
     end,
 })
 
+function Goals.CollectCount(g)
+    if not g.questCounts then return g.count or 1 end
+    local count = 0
+    for quest, quantity in pairs(g.questCounts) do
+        if not Quests.IsTurnedIn(quest) then count = count + quantity end
+    end
+    return count
+end
+
 Goals.Define("collect", {
     fields = { "item", "count" },
     state = function(g)
         local q = g.untilQuest
-        return done(World.ItemCount(g.item) >= (g.count or 1) or (q and
+        return done(World.ItemCount(g.item) >= Goals.CollectCount(g) or (q and
             (Quests.IsTurnedIn(q) or Quests.IsComplete(q) or (g.onQuest and Quests.IsOnQuest(q)))))
     end,
 })

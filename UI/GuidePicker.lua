@@ -222,6 +222,7 @@ end
 local function Range(g)
     local lo, hi = OXP.Registry.DisplayName(g):match("^(%d+)%s*%-%s*(%d+)")
     if lo and hi then return fmt("%s–%s", lo, hi) end
+    if g.minLevel and g.maxLevel then return fmt("%d–%d", g.minLevel, g.maxLevel) end
     return ""
 end
 

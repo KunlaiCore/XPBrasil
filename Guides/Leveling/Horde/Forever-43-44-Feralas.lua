@@ -7,6 +7,7 @@ XP.AddGuides({
   file = "Forever-43-44-Feralas",
   { -- 06 - RestedXP Forever Guide (H).lua
     name = "43-44 Feralas",
+    next = "44-45 Southern Stranglethorn",
     group = "OpenXP Leveling (Horde)",
     subgroup = "OpenXP 40-50",
     only = "Horde",

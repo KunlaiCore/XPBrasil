@@ -105,7 +105,7 @@ function Tips.CollectIndex()
                 collectIndex[g.item] = list
                 -- forquest: the quest the items are for when it isn't on this
                 -- step (Elwynn's apples for the Applejack Still, GitHub #129)
-                list[#list + 1] = { quest = g.forquest or quest, qty = g.count or 1, pos = pos, mobs = mobs }
+                list[#list + 1] = { quest = g.forquest or quest, qty = g.count or 1, goal = g.questCounts and g, pos = pos, mobs = mobs }
             end
         end
     end
@@ -189,13 +189,14 @@ function Tips.NeededItems()
         for _, c in ipairs(entries) do
             local qid = c.quest
             local state = Engine.StepState(c.pos)
-            if c.pos >= cur and state ~= "done" and not (qid and seen[qid]) and not (qid and Quests.IsTurnedIn(qid)) then
+            local need = c.goal and OXP.Goals.CollectCount(c.goal) or c.qty
+            if need > 0 and c.pos >= cur and state ~= "done" and not (qid and seen[qid]) and not (qid and Quests.IsTurnedIn(qid)) then
                 if qid then seen[qid] = true end
                 local cnt = (C_Item and C_Item.GetItemCount) or GetItemCount
                 local have = cnt and cnt(itemId, true) or 0
                 list[#list + 1] = { itemId = itemId, name = ItemName(itemId), questId = qid,
                                     title = qid and QuestDB.QuestName(qid) or L("Later in the guide"),
-                                    have = have, need = c.qty, done = have >= c.qty, later = c.pos }
+                                    have = have, need = need, done = have >= need, later = c.pos }
             end
         end
     end

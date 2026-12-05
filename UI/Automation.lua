@@ -31,7 +31,9 @@ local function GuideQuests(kind)
     local cur = Engine.GetPosition() or 1
     for pos = math.max(1, cur - 5), math.min(#steps, cur + LOOKAHEAD) do
         for _, g in ipairs(steps[pos].goals) do
-            if g[1] == kind and g.quest then out[g.quest] = true end
+            if g[1] == kind and g.quest and not (kind == "accept" and g.manualAccept) then
+                out[g.quest] = true
+            end
         end
     end
     return out

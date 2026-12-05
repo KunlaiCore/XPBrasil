@@ -84,7 +84,9 @@ function OXP.AddGuides(data)
             g.file = data.file
             g.faction = g.faction or data.faction
             g.key = keyOf(g)
-            g.minLevel, g.maxLevel = levelsOf(g.name)
+            local lo, hi = levelsOf(g.name)
+            g.minLevel = g.minLevel or lo
+            g.maxLevel = g.maxLevel or hi
             if byKey[g.key] then
                 problem(where, "another guide already has the key " .. g.key)
             else
@@ -107,6 +109,7 @@ end
 --- Can this player (default: the current one) use the guide?
 function Registry.IsAvailable(g, player)
     return Filters.Matches(g.only, player)
+        and (not g.available or g.available(player or OXP.Player))
 end
 
 -- Another race's starting zone (GitHub #106: a Night Elf who wants the

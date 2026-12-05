@@ -371,8 +371,9 @@ function Card.GoalText(g, step)
         return WithPart(g.text or fmt(L("Turn in %s"), QuestDB.QuestName(g.quest)), g, step)
     elseif kind == "collect" then
         local have = OXP.World.ItemCount(g.item)
+        local count = OXP.Goals.CollectCount(g)
         return fmt("%s: %d/%d", g.text or OXP.Locale.Item(g.item) or ("item " .. g.item),
-            math.min(have, g.count or 1), g.count or 1)
+            math.min(have, count), count)
     elseif kind == "xp" then
         return g.text or fmt(L("Reach level %d"), g.level)
     elseif kind == "zone" then

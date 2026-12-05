@@ -148,10 +148,12 @@ local function xpReached(g)
 end
 
 local skills = {
+    leatherworking = { 165, "Leatherworking" },
     blacksmithing = { 164, "Blacksmithing" }, cooking = { 185, "Cooking" },
     enchanting = { 333, "Enchanting" }, firstaid = { 129, "First Aid" },
     herbalism = { 182, "Herbalism" }, mining = { 186, "Mining" },
-    skinning = { 393, "Skinning" },
+    skinning = { 393, "Skinning" }, engineering = { 202, "Engineering" },
+    lockpicking = { 633, "Lockpicking" }, alchemy = { 171, "Alchemy" },
 }
 
 local function skillLevel(key)
@@ -191,25 +193,36 @@ local function remainingCooldown(kind, id)
     return math.max(0, (start or 0) + (duration or 0) - (GetTime and GetTime() or 0))
 end
 
+Goals.Define("route_cooldown_goal", {
+    fields = { "kind", "id", "n", "op", "text" },
+    state = function(goal)
+        return result(comparison(remainingCooldown(goal.kind, goal.id), goal.op, goal.n))
+    end,
+})
+
 Goals.Define("routexp", {
     fields = { "level", "text" },
     state = function(g) return result(xpReached(g)) end,
 })
+local function reputationReached(requirement)
+    local standing
+    if C_Reputation and C_Reputation.GetFactionDataByID then
+        local faction = C_Reputation.GetFactionDataByID(requirement.factionID)
+        standing = faction and faction.reaction
+    end
+    if not standing and GetFactionInfoByID then
+        local _, _, legacyStanding = GetFactionInfoByID(requirement.factionID)
+        standing = legacyStanding
+    end
+    return standing ~= nil and standing >= requirement.standing
+end
+
 Goals.Define("routerep", {
     fields = { "factionID", "standing", "text" },
-    state = function(goal)
-        local standing
-        if C_Reputation and C_Reputation.GetFactionDataByID then
-            local faction = C_Reputation.GetFactionDataByID(goal.factionID)
-            standing = faction and faction.reaction
-        end
-        if not standing and GetFactionInfoByID then
-            local _, _, legacyStanding = GetFactionInfoByID(goal.factionID)
-            standing = legacyStanding
-        end
-        return result(standing and standing >= goal.standing)
-    end,
+    state = function(goal) return result(reputationReached(goal)) end,
 })
+
+conditions.route_reputation = reputationReached
 
 conditions.route_group = function()
     return IsInGroup and IsInGroup() or false
@@ -248,6 +261,24 @@ conditions.route_selffound = function()
     return false
 end
 conditions.route_era = function() return false end
+
+-- The initial Alliance routes offer Wailing Caverns as a group detour.
+local wailingCavernsQuests = { 959, 1486, 1487, 6981 }
+conditions.forever_wc_route = function()
+    if XP.settings and XP.settings.groupQuests == false then return false end
+    for _, quest in ipairs(wailingCavernsQuests) do
+        if Quests.IsOnQuest(quest) or Quests.IsTurnedIn(quest) then return true end
+    end
+    return IsInGroup and IsInGroup() or false
+end
+
+Goals.Define("forever_wc_arrival", {
+    fields = { "text" },
+    state = function()
+        local instance = GetInstanceInfo and select(8, GetInstanceInfo())
+        return result(instance == 43)
+    end,
+})
 
 conditions.route_questcomplete = function(c) return Quests.IsOnQuest(c.quest) and Quests.IsComplete(c.quest) end
 conditions.route_any_complete = function(condition)
